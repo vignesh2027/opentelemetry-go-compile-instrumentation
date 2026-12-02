@@ -13,12 +13,37 @@ import (
 // StripBuildIgnoreTag strips the "ignore" build constraint tag from content,
 // line by line, while preserving any remaining constraints (such as OS or
 // architecture tags) and formatting them cleanly. If a build constraint line
-// contained only "ignore", it is removed entirely. Text inside string literals
-// or comment prose is left untouched. See #1069, #1095, and #1357.
+// contained only "ignore", it is removed entirely. Only the constraint lines
+// before the package clause are changed, which are the only lines Go reads as
+// constraints. Text inside string literals, block comments or comment prose is
+// left untouched. See #1069, #1095, and #1357.
 func StripBuildIgnoreTag(content string) string {
 	lines := strings.Split(content, "\n")
+	inBlock := false
 	for i, line := range lines {
-		lines[i] = StripDirectiveIgnore(line)
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case inBlock:
+			if _, after, closed := strings.Cut(trimmed, "*/"); closed {
+				inBlock = false
+				if strings.TrimSpace(after) != "" {
+					return strings.Join(lines, "\n")
+				}
+			}
+		case trimmed == "":
+		case strings.HasPrefix(trimmed, "//"):
+			lines[i] = StripDirectiveIgnore(line)
+		case strings.HasPrefix(trimmed, "/*"):
+			_, after, closed := strings.Cut(trimmed[len("/*"):], "*/")
+			if !closed {
+				inBlock = true
+			} else if strings.TrimSpace(after) != "" {
+				return strings.Join(lines, "\n")
+			}
+		default:
+			// The package clause, or anything else that ends the header.
+			return strings.Join(lines, "\n")
+		}
 	}
 	return strings.Join(lines, "\n")
 }

@@ -170,7 +170,7 @@ func main() {}
 `,
 		},
 		{
-			name: "multiple go:build ignore comments",
+			name: "only the header constraint is stripped",
 			input: `//go:build ignore
 package main
 //go:build ignore
@@ -178,8 +178,84 @@ func main() {}
 `,
 			expected: `
 package main
-
+//go:build ignore
 func main() {}
+`,
+		},
+		{
+			name: "leaves constraint-looking lines in a raw string alone",
+			input: `//go:build ignore
+
+package hooks
+
+const tmpl = ` + "`" + `
+//go:build ignore
+// +build ignore
+package x
+` + "`" + `
+`,
+			expected: `
+
+package hooks
+
+const tmpl = ` + "`" + `
+//go:build ignore
+// +build ignore
+package x
+` + "`" + `
+`,
+		},
+		{
+			name: "leaves constraint-looking lines in a block comment alone",
+			input: `//go:build ignore
+
+package hooks
+
+/*
+//go:build ignore
+*/
+func f() {}
+`,
+			expected: `
+
+package hooks
+
+/*
+//go:build ignore
+*/
+func f() {}
+`,
+		},
+		{
+			name: "strips the constraint after a block comment in the header",
+			input: `/*
+Copyright notice.
+//go:build ignore
+*/
+//go:build ignore && linux
+
+package hooks
+`,
+			expected: `/*
+Copyright notice.
+//go:build ignore
+*/
+//go:build linux
+
+package hooks
+`,
+		},
+		{
+			name: "strips the constraint after a one-line block comment in the header",
+			input: `/* license */
+//go:build ignore
+
+package hooks
+`,
+			expected: `/* license */
+
+
+package hooks
 `,
 		},
 		{

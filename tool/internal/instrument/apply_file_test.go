@@ -60,6 +60,32 @@ func Helper() string {
 	assert.Contains(t, ip.compileArgs, outPath)
 }
 
+func TestApplyFileRule_KeepsConstraintTextInRawString(t *testing.T) {
+	srcDir := t.TempDir()
+	workDir := t.TempDir()
+
+	content := "//go:build ignore\n\npackage sourcepkg\n\n" +
+		"const Template = `\n//go:build ignore\npackage generated\n`\n"
+	require.NoError(t, os.WriteFile(filepath.Join(srcDir, "template.go"), []byte(content), 0o644))
+
+	ip := &instrumentPhase{
+		logger:  slog.New(slog.DiscardHandler),
+		workDir: workDir,
+	}
+	fileRule := &rule.InstFileRule{
+		File:         "template.go",
+		Path:         "example.com/mypkg",
+		ResolvedPath: srcDir,
+	}
+	fileRule.Name = "template_rule"
+
+	require.NoError(t, ip.applyFileRule(t.Context(), fileRule, "targetpkg"))
+
+	outData, err := os.ReadFile(filepath.Join(workDir, "otelc.template.go"))
+	require.NoError(t, err)
+	assert.Contains(t, string(outData), "\n//go:build ignore\npackage generated\n")
+}
+
 func TestApplyFileRule_NoCollisionWithSuffix(t *testing.T) {
 	srcDir := t.TempDir()
 	workDir := t.TempDir()
